@@ -4,6 +4,7 @@ const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_
 
 /** Run several Redis commands in ONE HTTP round trip. path: 'pipeline' | 'multi-exec' (atomic). */
 export async function pipeline(commands, path = 'pipeline') {
+  if (!REDIS_URL || !REDIS_TOKEN) throw new Error('Redis env vars not found in this deployment. Redeploy after adding them.');
   const res = await fetch(`${REDIS_URL}/${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${REDIS_TOKEN}`, 'Content-Type': 'application/json' },

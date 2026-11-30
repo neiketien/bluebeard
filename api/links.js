@@ -89,6 +89,6 @@ export default async function handler(req) {
 
     return json({ error: 'Method not allowed' }, 405);
   } catch (e) {
-    return json({ error: 'Database error. Check your Redis environment variables.' }, 500);
+    return json({ error: `Database error: ${e.message}` }, 500);
   }
 }

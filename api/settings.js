@@ -18,7 +18,7 @@ export default async function handler(req) {
       return json({ ok: true, count: countries.length });
     }
     return json({ error: 'Method not allowed' }, 405);
-  } catch {
-    return json({ error: 'Database error. Check your Redis environment variables.' }, 500);
+  } catch (e) {
+    return json({ error: `Database error: ${e.message}` }, 500);
   }
 }
