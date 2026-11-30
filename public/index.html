@@ -33,8 +33,8 @@
         <button id="create-btn" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-navy px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 sm:w-auto">
           <span class="text-lg leading-none">+</span> Create link
         </button>
-        <p id="create-err" class="hidden text-sm text-red-600" role="alert"></p>
-        <!--><p class="text-sm text-slate-500">Leave the ending blank to generate one <!--, like <span class="break-all font-medium text-slate-700"><span id="example-host"></span>/eksu9i</span></p>-->
+        <!--><p id="create-err" class="hidden text-sm text-red-600" role="alert"></p>
+        <p class="text-sm text-slate-500">Leave the ending blank to generate one <!--, like <span class="break-all font-medium text-slate-700"><span id="example-host"></span>/eksu9i</span></p>-->
       </div>
     </form>
   </section>
@@ -103,7 +103,6 @@ await renderHeader('home');
 
 const $ = (id) => document.getElementById(id);
 const host = location.host;
-$('example-host').textContent = host;
 let links = [];
 let editing = null;
 
