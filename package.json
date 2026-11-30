@@ -1,0 +1,7 @@
+{
+  "name": "bluebeard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Geo-targeted short link dashboard"
+}
