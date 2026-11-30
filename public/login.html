@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Sign in · Bluebeard</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config = { theme: { extend: { colors: { navy: "#151b2d" }, fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] } } } }</script>
+</head>
+<body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased">
+  <main class="grid min-h-screen place-items-center px-4">
+    <div class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="mb-5 flex items-center gap-2.5">
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-navy text-white">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>
+        </span>
+        <span class="font-semibold text-navy">Bluebeard</span>
+      </div>
+      <h1 class="text-lg font-semibold text-navy">Sign in</h1>
+      <p class="mt-1 text-sm text-slate-500">Enter the admin password to manage your links.</p>
+      <div class="mt-5">
+        <label for="pw" class="mb-1.5 block text-sm font-semibold text-navy">Password</label>
+        <input id="pw" type="password" autocomplete="current-password" autofocus class="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-navy focus:ring-2 focus:ring-navy/10">
+        <p id="err" class="mt-2 hidden text-sm text-red-600" role="alert"></p>
+        <button id="go" class="mt-4 h-11 w-full rounded-lg bg-navy text-sm font-semibold text-white hover:bg-slate-800">Sign in</button>
+      </div>
+    </div>
+  </main>
+<script type="module">
+  const pw = document.getElementById('pw'), err = document.getElementById('err'), go = document.getElementById('go');
+  async function login() {
+    go.disabled = true; err.classList.add('hidden');
+    const res = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw.value }) });
+    if (res.ok) return (location.href = '/');
+    err.textContent = (await res.json().catch(() => ({}))).error || 'Could not sign in.';
+    err.classList.remove('hidden'); go.disabled = false;
+  }
+  go.onclick = login;
+  pw.addEventListener('keydown', (e) => e.key === 'Enter' && login());
+</script>
+</body>
+</html>

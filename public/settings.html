@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Settings · Bluebeard</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config = { theme: { extend: { colors: { navy: "#151b2d" }, fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] } } } }</script>
+</head>
+<body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased">
+<div id="header"></div>
+<main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <h1 class="text-base font-semibold text-navy">Destination countries</h1>
+    <p class="mt-1 max-w-2xl text-sm text-slate-500">Visitors from checked countries are sent to the destination URL. Every unchecked country (and any visitor whose country can't be detected) is sent to the custom URL.</p>
+
+    <div class="mt-5 flex flex-wrap items-center gap-3">
+      <div class="relative w-full sm:w-72">
+        <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="search" type="search" placeholder="Search countries" aria-label="Search countries" class="h-11 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm outline-none placeholder:text-slate-400 focus:border-navy focus:ring-2 focus:ring-navy/10">
+      </div>
+      <button id="all" class="h-11 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Select shown</button>
+      <button id="none" class="h-11 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Clear shown</button>
+      <p id="summary" class="ml-auto text-sm text-slate-500" aria-live="polite"></p>
+    </div>
+
+    <div id="list" class="mt-5 grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3"></div>
+    <p id="none-found" class="mt-6 hidden text-sm text-slate-500">No countries match your search.</p>
+
+    <div class="sticky bottom-0 -mx-5 mt-6 flex items-center gap-3 border-t border-slate-100 bg-white/95 px-5 py-4 backdrop-blur sm:-mx-6 sm:px-6">
+      <button id="save" class="h-11 rounded-lg bg-navy px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">Save settings</button>
+      <p id="dirty" class="hidden text-sm text-amber-600">You have unsaved changes.</p>
+    </div>
+  </section>
+</main>
+<script type="module">
+import { api, toast, esc, renderHeader, getCountries } from '/common.js';
+renderHeader('settings');
+const $ = (id) => document.getElementById(id);
+const countries = getCountries();
+let selected = new Set(), saved = '';
+
+const sig = () => [...selected].sort().join(',');
+function updateMeta() {
+  $('summary').textContent = `${selected.size} destination · ${countries.length - selected.size} custom`;
+  $('dirty').classList.toggle('hidden', sig() === saved);
+}
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const shown = countries.filter((c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase() === q);
+  $('none-found').classList.toggle('hidden', shown.length > 0);
+  $('list').innerHTML = shown.map((c) => `
+    <label class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+      <input type="checkbox" data-code="${c.code}" ${selected.has(c.code) ? 'checked' : ''} class="h-4 w-4 rounded border-slate-300 accent-[#151b2d]">
+      <span class="text-sm text-slate-800">${esc(c.name)}</span>
+      <span class="ml-auto text-xs text-slate-400">${c.code}</span>
+    </label>`).join('');
+  updateMeta();
+}
+$('list').addEventListener('change', (e) => {
+  const code = e.target.dataset.code; if (!code) return;
+  e.target.checked ? selected.add(code) : selected.delete(code); updateMeta();
+});
+const shownCodes = () => [...$('list').querySelectorAll('input')].map((i) => i.dataset.code);
+$('all').onclick = () => { shownCodes().forEach((c) => selected.add(c)); render(); };
+$('none').onclick = () => { shownCodes().forEach((c) => selected.delete(c)); render(); };
+$('search').addEventListener('input', render);
+$('save').onclick = async () => {
+  $('save').disabled = true;
+  try { await api('/api/settings', { method: 'PUT', body: { countries: [...selected] } }); saved = sig(); updateMeta(); toast('Settings saved'); }
+  catch (e) { toast(e.message, 'error'); }
+  $('save').disabled = false;
+};
+window.addEventListener('beforeunload', (e) => { if (sig() !== saved) { e.preventDefault(); e.returnValue = ''; } });
+
+(async () => {
+  try { selected = new Set((await api('/api/settings')).countries); saved = sig(); } catch (e) { toast(e.message, 'error'); }
+  render();
+})();
+</script>
+</body>
+</html>
