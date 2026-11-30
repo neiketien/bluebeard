@@ -25,8 +25,36 @@ export function json(data, status = 200, headers = {}) {
   });
 }
 
-/* ---------- Auth: HMAC-signed session cookie ---------- */
+/* ---------- Helpers ---------- */
 const enc = new TextEncoder();
+const dec = new TextDecoder();
+const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const fromHex = (hex) => new Uint8Array((hex.match(/.{2}/g) || []).map((h) => parseInt(h, 16)));
+
+export function safeEqual(a, b) {
+  a = String(a); b = String(b);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+export const normEmail = (e) => String(e || '').trim().toLowerCase();
+export const ownerEmail = () => normEmail(process.env.ADMIN_EMAIL);
+
+/* ---------- Passwords for extra admins (PBKDF2 + per-user salt + server pepper) ---------- */
+export async function hashPassword(password, saltHex) {
+  const salt = saltHex ? fromHex(saltHex) : crypto.getRandomValues(new Uint8Array(16));
+  const pepper = enc.encode(process.env.SESSION_SECRET || '');
+  const full = new Uint8Array(salt.length + pepper.length);
+  full.set(salt); full.set(pepper, salt.length);
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: full, iterations: 30000, hash: 'SHA-256' }, key, 256);
+  return { salt: toHex(salt), hash: toHex(bits) };
+}
+
+/* ---------- Auth: HMAC-signed session cookie that carries the admin's email ---------- */
 const COOKIE = 'bb_session';
 const MAX_AGE = 60 * 60 * 24 * 7;
 
@@ -35,32 +63,31 @@ async function hmac(message) {
     'raw', enc.encode(process.env.SESSION_SECRET || ''),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
   );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
-  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return toHex(await crypto.subtle.sign('HMAC', key, enc.encode(message)));
 }
 
-export function safeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-export async function sessionCookie() {
-  const exp = String(Date.now() + MAX_AGE * 1000);
-  const token = `${exp}.${await hmac(exp)}`;
-  return `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${MAX_AGE}`;
+export async function sessionCookie(email) {
+  const payload = `${Date.now() + MAX_AGE * 1000}.${toHex(enc.encode(email))}`;
+  return `${COOKIE}=${payload}.${await hmac(payload)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${MAX_AGE}`;
 }
 
 export const clearCookie = `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`;
 
+/** Returns { email, owner } for a valid, still-authorised session, otherwise null. */
 export async function isAuthed(req) {
-  if (!process.env.SESSION_SECRET) return false;
+  if (!process.env.SESSION_SECRET) return null;
   const m = (req.headers.get('cookie') || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  if (!m) return false;
-  const [exp, sig] = m[1].split('.');
-  if (!exp || !sig || Number(exp) < Date.now()) return false;
-  return safeEqual(sig, await hmac(exp));
+  if (!m) return null;
+  const [exp, emailHex, sig] = m[1].split('.');
+  if (!exp || !emailHex || !sig || Number(exp) < Date.now()) return null;
+  if (!safeEqual(sig, await hmac(`${exp}.${emailHex}`))) return null;
+  const email = dec.decode(fromHex(emailHex));
+  if (email === ownerEmail()) return { email, owner: true };
+  try {
+    // Removing an admin revokes their access immediately.
+    const [member] = await pipeline([['SISMEMBER', 'admins:index', email]]);
+    return member === 1 ? { email, owner: false } : null;
+  } catch { return null; }
 }
 
 export const unauthorized = () => json({ error: 'Not signed in' }, 401);
